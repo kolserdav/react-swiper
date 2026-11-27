@@ -27,6 +27,8 @@
   max-width: inherit;
   top: 0;
   left: 0;
+  transition: left 0.4s ease;
+  will-change: left;
   display: flex;
   align-items: center;
   justify-content: center;
