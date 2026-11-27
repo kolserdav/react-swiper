@@ -127,6 +127,11 @@ export interface SwiperProps {
    * Makes dark colors as light
    */
   darkTheme?: boolean;
+
+  /**
+   * Ref to call dot/swipe navigation handler directly with target id
+   */
+  dotHandlerRef?: RefObject<((targetId: number) => Promise<void>) | undefined>;
 }
 
 /**
@@ -179,6 +184,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
     getNext,
     getPrev,
     onSwipe,
+    dotHandlerRef,
     className,
     invitationAnimation,
     durationAnimation,
@@ -547,99 +553,98 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   );
 
   /**
-   * Handler on click by dot
+   * Handler on click by dot or direct call with target swipe id
    */
-  const clickDotHandler: MouseEventHandler<HTMLDivElement> = useMemo(
-    // oxlint-disable-next-line typescript/no-explicit-any
-    () => async (e: any) => {
-      const { target } = e;
-      const tabindex = target?.getAttribute('tabindex');
-      const active = parseInt(tabindex, 10);
-      const currentId = current?.id || 0;
-      if (Number.isNaN(active) || currentId === active) {
-        return;
-      }
+  const clickDotHandler = useMemo(
+    () =>
+      // oxlint-disable-next-line typescript/no-explicit-any
+      async (eOrId: any): Promise<void> => {
+        const active =
+          typeof eOrId === 'number' ? eOrId : parseInt(eOrId?.target?.getAttribute('tabindex'), 10);
 
-      const list = dots?.list;
-      const fromIdx = list ? list.indexOf(currentId) : -1;
-      const toIdx = list ? list.indexOf(active) : -1;
-
-      // Если список точек известен и между слайдами есть промежуточные шаги
-      if (list && fromIdx !== -1 && toIdx !== -1 && Math.abs(toIdx - fromIdx) > 1) {
-        const dir = toIdx > fromIdx ? 1 : -1;
-        const track: SwipeFull[] = [];
-
-        for (let i = fromIdx; i !== toIdx + dir; i += dir) {
-          const id = list[i];
-          const type: 'prev' | 'current' | 'next' =
-            i === fromIdx ? 'current' : dir > 0 ? 'next' : 'prev';
-          const existing =
-            id === current?.id
-              ? current
-              : id === prev?.id
-                ? prev
-                : id === next?.id
-                  ? next
-                  : { id, children: <div /> };
-          track.push({ ...(existing as Swipe), id, type });
+        const currentId = current?.id || 0;
+        if (Number.isNaN(active) || currentId === active) {
+          return;
         }
 
-        setLoad(true);
-        setJumpSwipes(track);
+        const list = dots?.list;
+        const fromIdx = list ? list.indexOf(currentId) : -1;
+        const toIdx = list ? list.indexOf(active) : -1;
 
-        const targetSwipe = await getNext(active - 1);
-        const nextSwipe = await getNext(targetSwipe?.id || active);
-        const prevSwipe = await getPrev(targetSwipe?.id || active);
+        if (list && fromIdx !== -1 && toIdx !== -1 && Math.abs(toIdx - fromIdx) > 1) {
+          const dir = toIdx > fromIdx ? 1 : -1;
+          const track: SwipeFull[] = [];
 
-        const steps = Math.abs(toIdx - fromIdx);
-        setGoClassHandler();
-        setLeft(-dir * steps * windowWidth);
-        await wait(SWIPE_TRANSITION_TIMEOUT);
+          for (let i = fromIdx; i !== toIdx + dir; i += dir) {
+            const id = list[i];
+            const type: 'prev' | 'current' | 'next' =
+              i === fromIdx ? 'current' : dir > 0 ? 'next' : 'prev';
+            const existing =
+              id === current?.id
+                ? current
+                : id === prev?.id
+                  ? prev
+                  : id === next?.id
+                    ? next
+                    : { id, children: <div /> };
+            track.push({ ...(existing as Swipe), id, type });
+          }
 
-        setJumpSwipes(null);
-        setLeft(0);
-        setCurrent(targetSwipe);
-        setPrev(prevSwipe);
-        setNext(nextSwipe);
-        if (onSwipe !== undefined) {
-          onSwipe(targetSwipe?.id ?? active);
+          setLoad(true);
+          setJumpSwipes(track);
+
+          const targetSwipe = await getNext(active - 1);
+          const nextSwipe = await getNext(targetSwipe?.id || active);
+          const prevSwipe = await getPrev(targetSwipe?.id || active);
+
+          const steps = Math.abs(toIdx - fromIdx);
+          setGoClassHandler();
+          setLeft(-dir * steps * windowWidth);
+          await wait(SWIPE_TRANSITION_TIMEOUT);
+
+          setJumpSwipes(null);
+          setLeft(0);
+          setCurrent(targetSwipe);
+          setPrev(prevSwipe);
+          setNext(nextSwipe);
+          if (onSwipe !== undefined) {
+            onSwipe(targetSwipe?.id ?? active);
+          }
+          setLoad(false);
+          return;
         }
-        setLoad(false);
-        return;
-      }
 
-      // Обычный переход на соседнюю / ближайшую точку (ваш исходный код + фикс postNext)
-      let newCurrent: Swipe | undefined;
-      let newPrev: Swipe | undefined;
-      let newNext: Swipe | undefined;
-      if (currentId === next?.id) {
-        newCurrent = next;
-        newNext = postNext;
-        newPrev = current;
-      } else if (currentId === prev?.id) {
-        newCurrent = prev;
-        newNext = current;
-        newPrev = prePrev;
-      } else if (currentId === prePrev?.id) {
-        newCurrent = prePrev;
-        newNext = prev;
-        newPrev = await getPrev(prePrev?.id);
-      } else if (currentId === postNext?.id) {
-        newCurrent = postNext;
-        newPrev = next;
-        newNext = await getNext(postNext?.id);
-      } else {
-        newCurrent = await getNext(active - 1);
-        newNext = await getNext(newCurrent?.id || 0);
-        newPrev = await getPrev(newCurrent?.id || 0);
-      }
+        let newCurrent: Swipe | undefined;
+        let newPrev: Swipe | undefined;
+        let newNext: Swipe | undefined;
+        if (currentId === next?.id) {
+          newCurrent = next;
+          newNext = postNext;
+          newPrev = current;
+        } else if (currentId === prev?.id) {
+          newCurrent = prev;
+          newNext = current;
+          newPrev = prePrev;
+        } else if (currentId === prePrev?.id) {
+          newCurrent = prePrev;
+          newNext = prev;
+          newPrev = await getPrev(prePrev?.id);
+        } else if (currentId === postNext?.id) {
+          newCurrent = postNext;
+          newPrev = next;
+          newNext = await getNext(postNext?.id);
+        } else {
+          newCurrent = await getNext(active - 1);
+          newNext = await getNext(newCurrent?.id || 0);
+          newPrev = await getPrev(newCurrent?.id || 0);
+        }
 
-      if (currentId < active) {
-        await goSwipe({ newPrev, newNext, coeff: -1 }, newCurrent, undefined);
-      } else {
-        await goSwipe({ newPrev, newNext, coeff: 1 }, undefined, newCurrent);
-      }
-    },
+        if (currentId < active) {
+          await goSwipe({ newPrev, newNext, coeff: -1 }, newCurrent, undefined);
+        } else {
+          await goSwipe({ newPrev, newNext, coeff: 1 }, undefined, newCurrent);
+        }
+      },
     [
       getNext,
       getPrev,
@@ -655,6 +660,13 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
       onSwipe,
     ]
   );
+
+  useEffect(() => {
+    if (dotHandlerRef) {
+      dotHandlerRef.current = clickDotHandler;
+    }
+  }, [dotHandlerRef, clickDotHandler]);
+
   /**
    * Set button listeners
    */
