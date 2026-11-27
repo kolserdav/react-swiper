@@ -139,9 +139,10 @@ const getSwipes = (prev: Swipe, current: Swipe, next: Swipe, swipes: SwipeFull[]
   ) {
     return swipes;
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
+  // oxlint-disable-next-line typescript/no-explicit-any
   const result: any[] = [1, 2, 3].map((id) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // oxlint-disable-next-line typescript/no-explicit-any
     const item: any = id === 1 ? { ...prev } : id === 2 ? current : { ...next };
     item.type = id === 1 ? 'prev' : id === 2 ? 'current' : 'next';
     return item;
@@ -199,6 +200,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   const [left, setLeft] = useState<number>(0);
   const [isMobile, setIsMobile] = useState<boolean>();
   const [load, setLoad] = useState<boolean>(false);
+  const [jumpSwipes, setJumpSwipes] = useState<SwipeFull[] | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -210,14 +212,14 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
    */
   const swipes = useMemo(
     () =>
+      jumpSwipes ||
       getSwipes(
         prev || getDefaultSwipe(),
         current || defaultCurrent,
         next || getDefaultSwipe(),
         oldSwipes
       ),
-
-    [next, prev, current, defaultCurrent]
+    [jumpSwipes, next, prev, current, defaultCurrent]
   );
 
   oldSwipes = swipes;
@@ -548,12 +550,65 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
    * Handler on click by dot
    */
   const clickDotHandler: MouseEventHandler<HTMLDivElement> = useMemo(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    // oxlint-disable-next-line typescript/no-explicit-any
     () => async (e: any) => {
       const { target } = e;
       const tabindex = target?.getAttribute('tabindex');
       const active = parseInt(tabindex, 10);
       const currentId = current?.id || 0;
+      if (Number.isNaN(active) || currentId === active) {
+        return;
+      }
+
+      const list = dots?.list;
+      const fromIdx = list ? list.indexOf(currentId) : -1;
+      const toIdx = list ? list.indexOf(active) : -1;
+
+      // Если список точек известен и между слайдами есть промежуточные шаги
+      if (list && fromIdx !== -1 && toIdx !== -1 && Math.abs(toIdx - fromIdx) > 1) {
+        const dir = toIdx > fromIdx ? 1 : -1;
+        const track: SwipeFull[] = [];
+
+        for (let i = fromIdx; i !== toIdx + dir; i += dir) {
+          const id = list[i];
+          const type: 'prev' | 'current' | 'next' =
+            i === fromIdx ? 'current' : dir > 0 ? 'next' : 'prev';
+          const existing =
+            id === current?.id
+              ? current
+              : id === prev?.id
+                ? prev
+                : id === next?.id
+                  ? next
+                  : { id, children: <div /> };
+          track.push({ ...(existing as Swipe), id, type });
+        }
+
+        setLoad(true);
+        setJumpSwipes(track);
+
+        const targetSwipe = await getNext(active - 1);
+        const nextSwipe = await getNext(targetSwipe?.id || active);
+        const prevSwipe = await getPrev(targetSwipe?.id || active);
+
+        const steps = Math.abs(toIdx - fromIdx);
+        setGoClassHandler();
+        setLeft(-dir * steps * windowWidth);
+        await wait(SWIPE_TRANSITION_TIMEOUT);
+
+        setJumpSwipes(null);
+        setLeft(0);
+        setCurrent(targetSwipe);
+        setPrev(prevSwipe);
+        setNext(nextSwipe);
+        if (onSwipe !== undefined) {
+          onSwipe(targetSwipe?.id ?? active);
+        }
+        setLoad(false);
+        return;
+      }
+
+      // Обычный переход на соседнюю / ближайшую точку (ваш исходный код + фикс postNext)
       let newCurrent: Swipe | undefined;
       let newPrev: Swipe | undefined;
       let newNext: Swipe | undefined;
@@ -572,7 +627,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
       } else if (currentId === postNext?.id) {
         newCurrent = postNext;
         newPrev = next;
-        newNext = await getPrev(postNext?.id);
+        newNext = await getNext(postNext?.id);
       } else {
         newCurrent = await getNext(active - 1);
         newNext = await getNext(newCurrent?.id || 0);
@@ -585,9 +640,21 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
         await goSwipe({ newPrev, newNext, coeff: 1 }, undefined, newCurrent);
       }
     },
-    [getNext, getPrev, goSwipe, current, next, postNext, prePrev, prev]
+    [
+      getNext,
+      getPrev,
+      goSwipe,
+      current,
+      next,
+      postNext,
+      prePrev,
+      prev,
+      dots?.list,
+      windowWidth,
+      setGoClassHandler,
+      onSwipe,
+    ]
   );
-
   /**
    * Set button listeners
    */
