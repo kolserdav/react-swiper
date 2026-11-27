@@ -27,7 +27,6 @@
   max-width: inherit;
   top: 0;
   left: 0;
-  transition: left 0.4s ease;
   will-change: left;
   display: flex;
   align-items: center;
@@ -35,16 +34,17 @@
   flex-direction: column;
 }
 .prev {
-  left: -100%;
 }
 .next {
-  left: 100%;
 }
 .back {
   transition: left 0.4s ease-in 0s;
 }
 .go {
   transition: left 0.4s ease-out 0s;
+}
+.noTransition {
+  transition: none !important;
 }
 
 .card__stop {
@@ -122,14 +122,14 @@
 }
 
 .icon__button_dark {
-  color: rgba(233, 235, 236, 0.8)
+  color: rgba(233, 235, 236, 0.8);
 }
 
 .icon__button_dark:hover {
-  background-color: rgba(170, 163, 163, 0.34)
+  background-color: rgba(170, 163, 163, 0.34);
 }
 .icon__button_dark:active {
-  background-color: rgba(233, 235, 236, 0.09)
+  background-color: rgba(233, 235, 236, 0.09);
 }
 
 .icon__button_light:hover {

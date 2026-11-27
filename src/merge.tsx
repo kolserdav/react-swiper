@@ -1,12 +1,12 @@
 /******************************************************************************************
- * Repository: https://github.com/kolserdav/react-swiper.git
- * File name: Swiper.tsx
- * Author: Sergey Kolmiller
- * Email: <kolserdav@conhos.ru>
- * License: MIT
- * License text: The code is distributed as is. There are no guarantees regarding the functionality of the code or parts of it.
- * Copyright: kolserdav, All rights reserved (c)
- * Create Date: Fri Sep 06 2024 18:44:44 GMT+0700 (Krasnoyarsk Standard Time)
+- Repository: https://github.com/kolserdav/react-swiper.git
+- File name: Swiper.tsx
+- Author: Sergey Kolmiller
+- Email: <kolserdav@conhos.ru>
+- License: MIT
+- License text: The code is distributed as is. There are no guarantees regarding the functionality of the code or parts of it.
+- Copyright: kolserdav, All rights reserved (c)
+- Create Date: Fri Sep 06 2024 18:44:44 GMT+0700 (Krasnoyarsk Standard Time)
  ******************************************************************************************/
 import React, {
   useMemo,
@@ -27,17 +27,17 @@ import SwiperButton from './SwiperButton';
 const s: Record<string, string> = _s as any;
 
 /**
- * Time to miliseconds of change animation by card left value
+- Time to miliseconds of change animation by card left value
  */
 export const SWIPE_TRANSITION_TIMEOUT = 400;
 
 /**
- * Minimum swipe speed regardless of distance
+- Minimum swipe speed regardless of distance
  */
 export const SWIPE_ON_EVENT_SPEED = 0.5;
 
 /**
- * One of swipe card
+- One of swipe card
  */
 export interface Swipe {
   id: number | null;
@@ -47,75 +47,74 @@ export interface Swipe {
 }
 
 /**
- * Callback for get next or previous card content
+- Callback for get next or previous card content
  */
-
 export type GetSwipeHandler = (oldId: number) => Promise<Swipe>;
 
 /**
- * One of swipe card internal
+- One of swipe card internal
  */
 interface SwipeFull extends Swipe {
   type: 'next' | 'current' | 'prev';
+  offset?: number;
 }
 
 /**
- * Event touch name
+- Event touch name
  */
 type TouchName = 'onTouchMove' | 'onTouchStart' | 'onTouchEnd';
 
 /**
- * Props of Swiper component
+- Props of Swiper component
  */
 export interface SwiperProps {
   /**
-   * Current card content
+- Current card content
    */
   height?: number;
 
   /**
-   * Current card content
+- Current card content
    */
   defaultCurrent: Swipe;
 
   /**
-   * Get next card handler
+- Get next card handler
    */
   getNext: GetSwipeHandler;
 
   /**
-   * Get previous card handler
+- Get previous card handler
    */
   getPrev: GetSwipeHandler;
 
   /**
-   * Class name for content block
+- Class name for content block
    */
   className?: string;
 
   /**
-   * invitation animation
+- invitation animation
    */
   invitationAnimation?: boolean;
 
   /**
-   * On swipe callback
+- On swipe callback
    */
-
   onSwipe?: (currentId: number | null | undefined) => void;
 
   /**
-   * Auto slide if provieded
+- Auto slide if provieded
    */
   durationAnimation?: number;
 
   /**
-   * Blocked swipe event
+- Blocked swipe event
    */
   blockSwipe?: boolean;
 
   /**
-   * Show dots
+- Show dots
    */
   dots?: {
     inactive: boolean;
@@ -124,36 +123,16 @@ export interface SwiperProps {
   };
 
   /**
-   * Makes dark colors as light
+- Makes dark colors as light
    */
   darkTheme?: boolean;
 }
 
 /**
- * Create swipe list from values
- */
-const getSwipes = (prev: Swipe, current: Swipe, next: Swipe, swipes: SwipeFull[]): SwipeFull[] => {
-  if (
-    (prev?.id === current?.id || current?.id === next?.id || next?.id === prev?.id) &&
-    swipes.length !== 0
-  ) {
-    return swipes;
-  }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const result: any[] = [1, 2, 3].map((id) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const item: any = id === 1 ? { ...prev } : id === 2 ? current : { ...next };
-    item.type = id === 1 ? 'prev' : id === 2 ? 'current' : 'next';
-    return item;
-  });
-  return result;
-};
-
-/**
- * Get default swipe with random id
+- Get default swipe with random id
  */
 const getDefaultSwipe = (): Swipe => ({
-  id: Math.ceil(Math.random() * 1000),
+  id: Math.ceil(Math.random() * 1000) * -1,
   children: <div />,
 });
 
@@ -165,12 +144,10 @@ let startClientX: number;
 let startClientY: number;
 let lastLeft: number;
 let animated = false;
-let _defaultCurrent: Swipe;
-let oldSwipes: SwipeFull[] = [];
 let startTime = new Date().getTime();
 
 /**
- * Swiper component
+- Swiper component
  */
 export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   const {
@@ -192,6 +169,8 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   const [next, setNext] = useState<Swipe>();
   const [prePrev, setPrePrev] = useState<Swipe>();
   const [postNext, setPostNext] = useState<Swipe>();
+  const [loadedSwipes, setLoadedSwipes] = useState<Record<number, Swipe>>({});
+  const [jumpRange, setJumpRange] = useState<{ minIdx: number; maxIdx: number } | null>(null);
   const [windowWidth, setWindowWidth] = useState<number>(0);
   const [height, setHeight] = useState<number>(__height || 0);
   const [width, setWidth] = useState<number>(0);
@@ -201,29 +180,101 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   const [load, setLoad] = useState<boolean>(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const initializedDefaultIdRef = useRef<number | null | undefined>(undefined);
 
-  if (typeof _defaultCurrent === 'undefined') {
-    _defaultCurrent = defaultCurrent;
-  }
+  const cacheSwipe = useCallback((item?: Swipe) => {
+    if (!item || item.id === null || item.id === undefined) {
+      return;
+    }
+    setLoadedSwipes((prevCache) =>
+      prevCache[item.id!] === item ? prevCache : { ...prevCache, [item.id!]: item }
+    );
+  }, []);
+
+  useEffect(() => {
+    cacheSwipe(defaultCurrent);
+    cacheSwipe(current);
+    cacheSwipe(prev);
+    cacheSwipe(next);
+    cacheSwipe(prePrev);
+    cacheSwipe(postNext);
+  }, [cacheSwipe, defaultCurrent, current, prev, next, prePrev, postNext]);
+
+  const activeCurrent = current || defaultCurrent;
+  const activeCurrentId = activeCurrent?.id ?? 0;
+  const dotList = dots?.list;
+  const currentDotIndex =
+    dotList && activeCurrent.id !== null && activeCurrent.id !== undefined
+      ? dotList.indexOf(activeCurrent.id)
+      : -1;
+
   /**
-   * Create memoized swipes
+   * Build visible slots: either full intermediate track during dot jump or standard 3 cards
    */
-  const swipes = useMemo(
-    () =>
-      getSwipes(
-        prev || getDefaultSwipe(),
-        current || defaultCurrent,
-        next || getDefaultSwipe(),
-        oldSwipes
-      ),
+  const swipes = useMemo<SwipeFull[]>(() => {
+    const resolveSwipeById = (id: number, fallbackType: 'prev' | 'current' | 'next'): Swipe => {
+      if (current?.id === id) return current;
+      if (prev?.id === id) return prev;
+      if (next?.id === id) return next;
+      if (prePrev?.id === id) return prePrev;
+      if (postNext?.id === id) return postNext;
+      if (loadedSwipes[id]) return loadedSwipes[id];
+      if (defaultCurrent?.id === id) return defaultCurrent;
 
-    [next, prev, current, defaultCurrent]
-  );
+      // Empty placeholder slot for unloaded intermediate cards during dot navigation
+      return {
+        id,
+        children: <div />,
+      };
+    };
 
-  oldSwipes = swipes;
+    if (dotList && dotList.length > 0 && currentDotIndex !== -1 && jumpRange !== null) {
+      const startIdx = Math.max(0, jumpRange.minIdx - 1);
+      const endIdx = Math.min(dotList.length - 1, jumpRange.maxIdx + 1);
+      const result: SwipeFull[] = [];
+
+      for (let i = startIdx; i <= endIdx; i++) {
+        const slotId = dotList[i];
+        const offset = i - currentDotIndex;
+        const type: 'prev' | 'current' | 'next' =
+          offset < 0 ? 'prev' : offset > 0 ? 'next' : 'current';
+        const baseSwipe = resolveSwipeById(slotId, type);
+
+        result.push({
+          ...baseSwipe,
+          id: slotId,
+          type,
+          offset,
+        });
+      }
+
+      return result;
+    }
+
+    const p = prev || getDefaultSwipe();
+    const c = current || defaultCurrent;
+    const n = next || getDefaultSwipe();
+
+    return [
+      { ...p, type: 'prev', offset: -1 },
+      { ...c, type: 'current', offset: 0 },
+      { ...n, type: 'next', offset: 1 },
+    ];
+  }, [
+    dotList,
+    currentDotIndex,
+    jumpRange,
+    current,
+    prev,
+    next,
+    prePrev,
+    postNext,
+    loadedSwipes,
+    defaultCurrent,
+  ]);
 
   /**
-   * Get new or exists ref by id
+- Get new or exists ref by id
    */
   const getRef = (id: number): (typeof refs)[0] => {
     refs[id] = refs[id] ? refs[id] : createRef<HTMLDivElement>();
@@ -231,42 +282,49 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   };
 
   /**
-   * Set to cards classes for in animation
+- Set to cards classes for in animation
    */
-  const setGoClassHandler = useMemo(
-    () =>
-      (_next?: Swipe, _prev?: Swipe): void => {
-        getRef(_next?.id || next?.id || 0).current?.classList.add(s.go);
-        getRef(_prev?.id || prev?.id || 0).current?.classList.add(s.go);
-        getRef(current?.id || 0).current?.classList.add(s.go);
-        setTimeout(() => {
-          getRef(_next?.id || next?.id || 0).current?.classList.remove(s.go);
-          getRef(_prev?.id || prev?.id || 0).current?.classList.remove(s.go);
-          getRef(current?.id || 0).current?.classList.remove(s.go);
-        }, SWIPE_TRANSITION_TIMEOUT);
-      },
-    [current?.id, next?.id, prev?.id]
-  );
+  const setGoClassHandler = useCallback(
+    (_next?: Swipe, _prev?: Swipe): void => {
+      const targets = [
+        getRef(_next?.id || next?.id || 0).current,
+        getRef(_prev?.id || prev?.id || 0).current,
+        getRef(current?.id || 0).current,
+      ];
 
-  /**
-   * Set to cards classes for out animation
-   */
-  const setBackClassHandler = useMemo(
-    () => (): void => {
-      getRef(next?.id || 0).current?.classList.add(s.back);
-      getRef(prev?.id || 0).current?.classList.add(s.back);
-      getRef(current?.id || 0).current?.classList.add(s.back);
+      if (dotList && currentDotIndex !== -1 && jumpRange !== null) {
+        const startIdx = Math.max(0, jumpRange.minIdx - 1);
+        const endIdx = Math.min(dotList.length - 1, jumpRange.maxIdx + 1);
+        for (let i = startIdx; i <= endIdx; i++) {
+          const el = getRef(dotList[i]).current;
+          if (el) targets.push(el);
+        }
+      }
+
+      targets.forEach((el) => el?.classList.add(s.go));
       setTimeout(() => {
-        getRef(next?.id || 0).current?.classList.remove(s.back);
-        getRef(prev?.id || 0).current?.classList.remove(s.back);
-        getRef(current?.id || 0).current?.classList.remove(s.back);
+        targets.forEach((el) => el?.classList.remove(s.go));
       }, SWIPE_TRANSITION_TIMEOUT);
     },
-    [current?.id, next?.id, prev?.id]
+    [current?.id, next?.id, prev?.id, dotList, currentDotIndex, jumpRange]
   );
 
   /**
-   * Wait helper
+- Set to cards classes for out animation
+   */
+  const setBackClassHandler = useCallback((): void => {
+    getRef(next?.id || 0).current?.classList.add(s.back);
+    getRef(prev?.id || 0).current?.classList.add(s.back);
+    getRef(current?.id || 0).current?.classList.add(s.back);
+    setTimeout(() => {
+      getRef(next?.id || 0).current?.classList.remove(s.back);
+      getRef(prev?.id || 0).current?.classList.remove(s.back);
+      getRef(current?.id || 0).current?.classList.remove(s.back);
+    }, SWIPE_TRANSITION_TIMEOUT);
+  }, [current?.id, next?.id, prev?.id]);
+
+  /**
+- Wait helper
    */
   const wait = async (miliseconds: number): Promise<void> => {
     await new Promise((resolve) => {
@@ -277,58 +335,55 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   };
 
   /**
-   * Set pre previos or post next values
+- Set pre previos or post next values
    */
-  const setPreValues = useMemo(
-    () =>
-      (_p: Swipe | undefined, _n: Swipe | undefined): void => {
-        if (_p) {
-          getPrev(_p?.id || 0).then((d) => {
-            setPrePrev(d);
-          });
-        }
-        if (_n) {
-          getNext(_n?.id || 0).then((d) => {
-            setPostNext(d);
-          });
-        }
-      },
-    [getNext, getPrev]
-  );
-
-  const goSwipeBack = useMemo(
-    () => () => {
-      setBackClassHandler();
-      setLeft(0);
-      setLoad(false);
+  const setPreValues = useCallback(
+    (_p: Swipe | undefined, _n: Swipe | undefined): void => {
+      if (_p && _p.id !== null && _p.id !== undefined) {
+        getPrev(_p.id).then((d) => {
+          setPrePrev(d);
+          cacheSwipe(d);
+        });
+      }
+      if (_n && _n.id !== null && _n.id !== undefined) {
+        getNext(_n.id).then((d) => {
+          setPostNext(d);
+          cacheSwipe(d);
+        });
+      }
     },
-    [setBackClassHandler, setLeft, setLoad]
+    [getNext, getPrev, cacheSwipe]
   );
 
-  const startSwipe = useMemo(
-    () => (_next: Swipe | undefined, _prev: Swipe | undefined, __left: number) => {
+  const goSwipeBack = useCallback(() => {
+    setBackClassHandler();
+    setLeft(0);
+    setLoad(false);
+  }, [setBackClassHandler]);
+
+  const startSwipe = useCallback(
+    (_next: Swipe | undefined, _prev: Swipe | undefined, __left: number) => {
       setGoClassHandler(_next, _prev);
       setLeft(__left);
     },
     [setGoClassHandler]
   );
 
-  const endSwipe = useMemo(
-    () =>
-      ({
-        _prev,
-        _current,
-        _next,
-      }: {
-        _prev: Swipe | undefined;
-        _current: Swipe | undefined;
-        _next: Swipe | undefined;
-      }) => {
-        setLeft(0);
-        setPrev(_prev);
-        setCurrent(_current);
-        setNext(_next);
-      },
+  const endSwipe = useCallback(
+    ({
+      _prev,
+      _current,
+      _next,
+    }: {
+      _prev: Swipe | undefined;
+      _current: Swipe | undefined;
+      _next: Swipe | undefined;
+    }) => {
+      setLeft(0);
+      setPrev(_prev);
+      setCurrent(_current);
+      setNext(_next);
+    },
     []
   );
 
@@ -362,7 +417,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   );
 
   /**
-   * Run swipe animation
+- Run swipe animation
    */
   const swipe = useMemo(
     () =>
@@ -397,7 +452,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   );
 
   /**
-   * Touch event handler
+- Touch event handler
    */
   const onTouchHandler = useMemo(
     () =>
@@ -443,7 +498,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   );
 
   /**
-   * Touch event wrapper
+- Touch event wrapper
    */
   const onTouchWrapper =
     (name: TouchName): ((event: TouchEvent<HTMLDivElement>) => void) =>
@@ -452,7 +507,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
     };
 
   /**
-   * On next or previous button click handler
+- On next or previous button click handler
    */
   const clickHandler = useMemo(
     () =>
@@ -479,117 +534,239 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   );
 
   /**
-   * Wrapper for next button click handler
+- Wrapper for next button click handler
    */
   const clickNextHandler = clickHandler('next');
 
   /**
-   * Wrapper for previous button click handler
+- Wrapper for previous button click handler
    */
   const clickPrevHandler = clickHandler('prev');
 
   /**
-   * optional animation handler
+- optional animation handler
    */
-  const infitationAnimationHandler = useMemo(
-    () =>
-      async (shift: number): Promise<void> => {
-        if (shift < 0) {
-          setGoClassHandler();
-        } else {
-          setBackClassHandler();
-        }
-        setLeft(shift);
-        await wait(SWIPE_TRANSITION_TIMEOUT);
-        if (shift < 0) {
-          setBackClassHandler();
-        } else {
-          setGoClassHandler();
-        }
-        setLeft(0);
-        await wait(SWIPE_TRANSITION_TIMEOUT);
-      },
+  const infitationAnimationHandler = useCallback(
+    async (shift: number): Promise<void> => {
+      if (shift < 0) {
+        setGoClassHandler();
+      } else {
+        setBackClassHandler();
+      }
+      setLeft(shift);
+      await wait(SWIPE_TRANSITION_TIMEOUT);
+      if (shift < 0) {
+        setBackClassHandler();
+      } else {
+        setGoClassHandler();
+      }
+      setLeft(0);
+      await wait(SWIPE_TRANSITION_TIMEOUT);
+    },
     [setBackClassHandler, setGoClassHandler]
   );
 
   /**
-   * Initial start cards
+- Initial start cards
    */
-  const setStartCards = useMemo(
-    () => async (): Promise<void> => {
-      const _n = await getNext(defaultCurrent.id || 0);
-      const _p = await getPrev(defaultCurrent.id || 0);
-      setCurrent(defaultCurrent);
-      setPrev(_p);
-      setNext(_n);
-      _defaultCurrent = defaultCurrent;
-      setLoad(false);
-    },
-    [defaultCurrent, getNext, getPrev]
-  );
+  const setStartCards = useCallback(async (): Promise<void> => {
+    const startId = defaultCurrent.id || 0;
+    const _n = await getNext(startId);
+    const _p = await getPrev(startId);
+    setCurrent(defaultCurrent);
+    setPrev(_p);
+    setNext(_n);
+    cacheSwipe(defaultCurrent);
+    cacheSwipe(_p);
+    cacheSwipe(_n);
+    initializedDefaultIdRef.current = defaultCurrent.id;
+    setLoad(false);
+  }, [defaultCurrent, getNext, getPrev, cacheSwipe]);
 
   /**
-   * Invitation animation
+- Invitation animation
    */
-  const startInvitationAnimation = useMemo(
-    () =>
-      async (_prev: Swipe, _next: Swipe): Promise<void> => {
-        if (_prev.id) {
-          await infitationAnimationHandler(windowWidth / 5.5);
-        }
-        if (_next.id) {
-          await infitationAnimationHandler((windowWidth / 5.5) * -1);
-        }
-      },
+  const startInvitationAnimation = useCallback(
+    async (_prev: Swipe, _next: Swipe): Promise<void> => {
+      if (_prev.id) {
+        await infitationAnimationHandler(windowWidth / 5.5);
+      }
+      if (_next.id) {
+        await infitationAnimationHandler((windowWidth / 5.5) * -1);
+      }
+    },
     [infitationAnimationHandler, windowWidth]
   );
 
   /**
-   * Handler on click by dot
+- Handler on click by dot with intermediate empty-slot fly-through
    */
-  const clickDotHandler: MouseEventHandler<HTMLDivElement> = useMemo(
+  const clickDotHandler: MouseEventHandler<HTMLDivElement> = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () => async (e: any) => {
-      const { target } = e;
-      const tabindex = target?.getAttribute('tabindex');
-      const active = parseInt(tabindex, 10);
-      const currentId = current?.id || 0;
-      let newCurrent: Swipe | undefined;
-      let newPrev: Swipe | undefined;
-      let newNext: Swipe | undefined;
-      if (currentId === next?.id) {
-        newCurrent = next;
-        newNext = postNext;
-        newPrev = current;
-      } else if (currentId === prev?.id) {
-        newCurrent = prev;
-        newNext = current;
-        newPrev = prePrev;
-      } else if (currentId === prePrev?.id) {
-        newCurrent = prePrev;
-        newNext = prev;
-        newPrev = await getPrev(prePrev?.id);
-      } else if (currentId === postNext?.id) {
-        newCurrent = postNext;
-        newPrev = next;
-        newNext = await getPrev(postNext?.id);
-      } else {
-        newCurrent = await getNext(active - 1);
-        newNext = await getNext(newCurrent?.id || 0);
-        newPrev = await getPrev(newCurrent?.id || 0);
+    async (e: any) => {
+      if (load || blockSwipe) {
+        return;
       }
 
-      if (currentId < active) {
-        await goSwipe({ newPrev, newNext, coeff: -1 }, newCurrent, undefined);
-      } else {
-        await goSwipe({ newPrev, newNext, coeff: 1 }, undefined, newCurrent);
+      const { target } = e;
+      const tabindex = target?.getAttribute('tabindex');
+      const targetId = parseInt(tabindex, 10);
+      if (Number.isNaN(targetId)) {
+        return;
+      }
+
+      const fromId = activeCurrentId;
+      if (fromId === targetId) {
+        return;
+      }
+
+      setLoad(true);
+
+      try {
+        if (dotList && dotList.length > 0 && currentDotIndex !== -1) {
+          const targetIdx = dotList.indexOf(targetId);
+          if (targetIdx !== -1 && targetIdx !== currentDotIndex) {
+            const stepDir = targetIdx > currentDotIndex ? 1 : -1;
+            const stepsCount = Math.abs(targetIdx - currentDotIndex);
+            const stepDuration = Math.min(
+              SWIPE_TRANSITION_TIMEOUT,
+              Math.max(90, Math.round(850 / stepsCount))
+            );
+
+            setJumpRange({
+              minIdx: Math.min(currentDotIndex, targetIdx),
+              maxIdx: Math.max(currentDotIndex, targetIdx),
+            });
+
+            // Start fetching target card while intermediate slots fly past
+            const prevStepId = dotList[targetIdx - 1];
+            const nextStepId = dotList[targetIdx + 1];
+            const targetPromise: Promise<Swipe> = loadedSwipes[targetId]
+              ? Promise.resolve(loadedSwipes[targetId])
+              : stepDir > 0
+                ? getNext(prevStepId !== undefined ? prevStepId : targetId - 1)
+                : getPrev(nextStepId !== undefined ? nextStepId : targetId + 1);
+
+            for (let step = 1; step <= stepsCount; step++) {
+              setGoClassHandler();
+              setLeft(-step * stepDir * windowWidth);
+              await wait(stepDuration);
+            }
+
+            const resolvedTarget = await targetPromise;
+            if (resolvedTarget?.id === null) {
+              setJumpRange(null);
+              setLeft(0);
+              return;
+            }
+
+            if (resolvedTarget) {
+              cacheSwipe(resolvedTarget);
+            }
+
+            if (onSwipe !== undefined) {
+              onSwipe(resolvedTarget?.id ?? targetId);
+            }
+
+            // Remove `.go` transition before snapping offset back to 0 on new current card
+            const allTargets = [
+              getRef(fromId).current,
+              getRef(targetId).current,
+              ...dotList.map((id) => getRef(id).current),
+            ];
+            allTargets.forEach((el) => el?.classList.remove(s.go));
+
+            const finalTargetSwipe: Swipe = resolvedTarget ||
+              loadedSwipes[targetId] || {
+                id: targetId,
+                children: <div />,
+              };
+
+            const resolvedPrev =
+              prevStepId !== undefined
+                ? loadedSwipes[prevStepId] || (await getPrev(targetId))
+                : undefined;
+            const resolvedNext =
+              nextStepId !== undefined
+                ? loadedSwipes[nextStepId] || (await getNext(targetId))
+                : undefined;
+
+            cacheSwipe(resolvedPrev);
+            cacheSwipe(resolvedNext);
+
+            setJumpRange(null);
+            setLeft(0);
+            setCurrent(finalTargetSwipe);
+            setPrev(resolvedPrev);
+            setNext(resolvedNext);
+            return;
+          }
+        }
+
+        // Fallback if dots.list is not provided or id is not in dots.list
+        let newCurrent: Swipe | undefined;
+        let newPrev: Swipe | undefined;
+        let newNext: Swipe | undefined;
+
+        if (fromId === next?.id) {
+          newCurrent = next;
+          newNext = postNext;
+          newPrev = current;
+        } else if (fromId === prev?.id) {
+          newCurrent = prev;
+          newNext = current;
+          newPrev = prePrev;
+        } else if (fromId === prePrev?.id) {
+          newCurrent = prePrev;
+          newNext = prev;
+          newPrev = prePrev?.id ? await getPrev(prePrev.id) : undefined;
+        } else if (fromId === postNext?.id) {
+          newCurrent = postNext;
+          newPrev = next;
+          newNext = postNext?.id ? await getNext(postNext.id) : undefined;
+        } else {
+          newCurrent = loadedSwipes[targetId] || (await getNext(targetId - 1));
+          newNext = newCurrent?.id ? await getNext(newCurrent.id) : undefined;
+          newPrev = newCurrent?.id ? await getPrev(newCurrent.id) : undefined;
+        }
+
+        cacheSwipe(newCurrent);
+        cacheSwipe(newPrev);
+        cacheSwipe(newNext);
+
+        if (fromId < targetId) {
+          await goSwipe({ newPrev, newNext, coeff: -1 }, newCurrent, undefined);
+        } else {
+          await goSwipe({ newPrev, newNext, coeff: 1 }, undefined, newCurrent);
+        }
+      } finally {
+        setLoad(false);
       }
     },
-    [getNext, getPrev, goSwipe, current, next, postNext, prePrev, prev]
+    [
+      load,
+      blockSwipe,
+      activeCurrentId,
+      dotList,
+      currentDotIndex,
+      loadedSwipes,
+      getNext,
+      getPrev,
+      setGoClassHandler,
+      windowWidth,
+      cacheSwipe,
+      onSwipe,
+      next,
+      postNext,
+      current,
+      prev,
+      prePrev,
+      goSwipe,
+    ]
   );
 
   /**
-   * Set button listeners
+- Set button listeners
    */
   useEffect(() => {
     const buttonNext = current?.nextRef?.current;
@@ -603,7 +780,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   }, [clickNextHandler, current]);
 
   /**
-   * Set width and height
+- Set width and height
    */
   useEffect(() => {
     const parentElement = containerRef?.current?.parentElement;
@@ -621,7 +798,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   }, [containerRef, width, height, __height]);
 
   /**
-   * Save container left
+- Save container left
    */
   useEffect(() => {
     const __left = containerRef?.current?.parentElement?.getBoundingClientRect()?.left;
@@ -631,7 +808,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   }, [containerRef, left]);
 
   /**
-   * Auto slide
+- Auto slide
    */
   useEffect(() => {
     let clearAnimate: NodeJS.Timeout;
@@ -648,16 +825,16 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   }, [durationAnimation, clickNextHandler]);
 
   /**
-   * Set start cards
+- Set start cards
    */
   useEffect(() => {
-    if (!current || !prev || !next || _defaultCurrent !== defaultCurrent) {
+    if (!current || initializedDefaultIdRef.current !== defaultCurrent.id) {
       setStartCards();
     }
-  }, [current, next, prev, defaultCurrent, setStartCards]);
+  }, [current, defaultCurrent.id, setStartCards]);
 
   /**
-   * Save window width
+- Save window width
    */
   useEffect(() => {
     const _windowWidth =
@@ -668,7 +845,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   }, [windowWidth]);
 
   /**
-   * Run invitation animation
+- Run invitation animation
    */
   useEffect(() => {
     if (invitationAnimation && width && !animated) {
@@ -680,7 +857,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   }, [invitationAnimation, next, prev, startInvitationAnimation, width]);
 
   /**
-   * Listen resize
+- Listen resize
    */
   useEffect(() => {
     const resizeHandler = (): void => {
@@ -692,7 +869,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
         containerRef.current?.parentElement?.clientWidth || document.body.clientWidth;
       if (_width && _height) {
         setWidth(_width);
-        setHeight(_height);
+        setHeight(__height || _height);
       }
       if (_windowWidth) {
         setWindowWidth(_windowWidth);
@@ -702,10 +879,10 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
     return (): void => {
       window.removeEventListener('resize', resizeHandler);
     };
-  }, []);
+  }, [__height]);
 
   /**
-   * Set is mobile
+- Set is mobile
    */
   useEffect(() => {
     if (typeof isMobile === 'undefined') {
@@ -715,7 +892,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   }, [isMobile]);
 
   /**
-   * Set pre values
+- Set pre values
    */
   useEffect(() => {
     setPreValues(prev, next);
@@ -724,77 +901,63 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   return (
     <div className={s.container} ref={containerRef}>
       {/** absolute position cards */}
-      {swipes.map((item) => (
-        <Fragment key={item.id}>
-          {item.id !== null && item.children !== null && width && (
-            <div
-              onTouchMove={onTouchWrapper('onTouchMove')}
-              onTouchStart={onTouchWrapper('onTouchStart')}
-              onTouchEnd={onTouchWrapper('onTouchEnd')}
-              id={item.id?.toString()}
-              style={
-                item.type === 'current'
-                  ? { width, height, left }
-                  : item.type === 'prev'
-                    ? {
-                        width,
-                        height,
-                        left: left - windowWidth,
-                      }
-                    : {
-                        width,
-                        height,
-                        left: left + windowWidth,
-                      }
-              }
-              className={clsx(
-                s.card,
-                item.type === 'prev' ? s.prev : item.type === 'next' ? s.next : ''
-              )}
-              ref={getRef(item.id)}
-            >
-              {/** Block of content */}
-              <div className={clsx(s.content, darkTheme ? s.content_dark : '', className)}>
-                {item.children}
-              </div>
-            </div>
-          )}
-          {item.id === null && (
-            <div
-              style={
-                item.type === 'current'
-                  ? { width, height, left }
-                  : item.type === 'prev'
-                    ? {
-                        width,
-                        height,
-                        left: left - windowWidth,
-                      }
-                    : {
-                        width,
-                        height,
-                        left: left + windowWidth,
-                      }
-              }
-              className={clsx(
-                s.card,
-                item.type === 'prev' ? s.prev : item.type === 'next' ? s.next : ''
-              )}
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                height="24px"
-                viewBox="0 0 24 24"
-                width="24px"
-                fill={darkTheme ? 'grey' : 'black'}
+      {swipes.map((item) => {
+        const slotOffset =
+          item.offset ?? (item.type === 'prev' ? -1 : item.type === 'next' ? 1 : 0);
+        const cardLeft = left + slotOffset * windowWidth;
+
+        return (
+          <Fragment key={item.id}>
+            {item.id !== null && item.children !== null && width && (
+              <div
+                onTouchMove={onTouchWrapper('onTouchMove')}
+                onTouchStart={onTouchWrapper('onTouchStart')}
+                onTouchEnd={onTouchWrapper('onTouchEnd')}
+                id={item.id?.toString()}
+                style={{
+                  width,
+                  height,
+                  left: cardLeft,
+                }}
+                className={clsx(
+                  s.card,
+                  item.type === 'prev' ? s.prev : item.type === 'next' ? s.next : ''
+                )}
+                ref={getRef(item.id)}
               >
-                <path d="M0 0h24v24H0V0z" fill="none" />
-                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z" />
-              </svg>
-            </div>
-          )}
-        </Fragment>
-      ))}
+                {/** Block of content */}
+                <div className={clsx(s.content, darkTheme ? s.content_dark : '', className)}>
+                  {item.children}
+                </div>
+              </div>
+            )}
+            {item.id === null && (
+              <div
+                style={{
+                  width,
+                  height,
+                  left: cardLeft,
+                }}
+                className={clsx(
+                  s.card,
+                  item.type === 'prev' ? s.prev : item.type === 'next' ? s.next : ''
+                )}
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  height="24px"
+                  viewBox="0 0 24 24"
+                  width="24px"
+                  fill={darkTheme ? 'grey' : 'black'}
+                >
+                  <path d="M0 0h24v24H0V0z" fill="none" />
+                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z" />
+                </svg>
+              </div>
+            )}
+          </Fragment>
+        );
+      })}
       {typeof isMobile !== 'undefined' && !isMobile && prev?.id !== null && (
         <div className={clsx(s.button, s.button__prev)}>
           <button
@@ -829,7 +992,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
               key={item}
               className={clsx(
                 s.dot,
-                current?.id === item ? s.active : '',
+                activeCurrent?.id === item ? s.active : '',
                 dots.inactive ? s.dot__inactive : ''
               )}
             />
