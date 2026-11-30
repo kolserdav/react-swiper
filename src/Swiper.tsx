@@ -17,7 +17,6 @@ import React, {
   useEffect,
   TouchEvent,
   Fragment,
-  MouseEventHandler,
   useCallback,
 } from 'react';
 import clsx from 'clsx';
@@ -730,10 +729,67 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
    * Set start cards
    */
   useEffect(() => {
-    if (!current || !prev || !next || _defaultCurrent !== defaultCurrent) {
-      setStartCards();
+    if (!current || !prev || !next) {
+      setTimeout(() => {
+        setStartCards();
+      }, 0);
     }
-  }, [current, next, prev, defaultCurrent, setStartCards]);
+  }, [current, next, prev, setStartCards]);
+
+  /**
+   * Refresh cards if swipes changed
+   */
+  useEffect(() => {
+    if (!current?.id) return;
+
+    let cancelled = false;
+
+    (async () => {
+      if (current.id === null) {
+        return;
+      }
+      const freshCurrent = await getNext(current.id - 1);
+      const freshNext = await getNext(current.id);
+      const freshPrev = await getPrev(current.id);
+
+      if (cancelled) return;
+
+      if (freshCurrent?.id === current.id) {
+        setCurrent(freshCurrent);
+      }
+      if (next?.id !== undefined && freshNext?.id === next.id) {
+        setNext(freshNext);
+      }
+      if (prev?.id !== undefined && freshPrev?.id === prev.id) {
+        setPrev(freshPrev);
+      }
+      if (prePrev?.id) {
+        const freshPrePrev = await getPrev(prePrev.id);
+        if (!cancelled && freshPrePrev?.id === prePrev.id) {
+          setPrePrev(freshPrePrev);
+        }
+      }
+      if (postNext?.id) {
+        const freshPostNext = await getNext(postNext.id);
+        if (!cancelled && freshPostNext?.id === postNext.id) {
+          setPostNext(freshPostNext);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    getNext,
+    getPrev,
+    defaultCurrent,
+    postNext?.id,
+    next?.id,
+    prev?.id,
+    current?.id,
+    prePrev?.id,
+  ]);
 
   /**
    * Save window width
