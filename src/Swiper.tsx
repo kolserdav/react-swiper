@@ -206,6 +206,14 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   const [isMobile, setIsMobile] = useState<boolean>();
   const [load, setLoad] = useState<boolean>(false);
   const [jumpSwipes, setJumpSwipes] = useState<SwipeFull[] | null>(null);
+  const [autoSlideResetKey, setAutoSlideResetKey] = useState<number>(0);
+  const autoSlideTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isTouchingRef = useRef<boolean>(false);
+  const isHoveredRef = useRef<boolean>(false);
+
+  const resetAutoSlide = useCallback(() => {
+    setAutoSlideResetKey((prevKey) => prevKey + 1);
+  }, []);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -418,6 +426,11 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
         let absY = 0;
         switch (name) {
           case 'onTouchStart':
+            isTouchingRef.current = true;
+            if (autoSlideTimerRef.current) {
+              clearInterval(autoSlideTimerRef.current);
+              autoSlideTimerRef.current = null;
+            }
             startClientX = clientX;
             startClientY = clientY;
             lastLeft = _left;
@@ -434,6 +447,8 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
             }
             break;
           case 'onTouchEnd':
+            isTouchingRef.current = false;
+            resetAutoSlide();
             if (!blockSwipe) {
               await swipe({
                 _lastLeft: lastLeft,
@@ -446,7 +461,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
           default:
         }
       },
-    [_left, blockSwipe, swipe, next, prev]
+    [_left, blockSwipe, swipe, next, prev, resetAutoSlide]
   );
 
   /**
@@ -466,6 +481,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
       (origin: 'next' | 'prev'): (() => Promise<1 | 0>) => {
         const isNext = origin === 'next';
         return async (): Promise<1 | 0> => {
+          resetAutoSlide();
           const coeff = isNext ? -1 : 1;
           const leftVal = width * coeff;
           if (isNext) {
@@ -482,7 +498,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
           return 0;
         };
       },
-    [setBackClassHandler, setGoClassHandler, swipe, width, next, prev]
+    [setBackClassHandler, setGoClassHandler, swipe, width, next, prev, resetAutoSlide]
   );
 
   /**
@@ -565,6 +581,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
         if (Number.isNaN(active) || currentId === active) {
           return;
         }
+        resetAutoSlide();
 
         const list = dots?.list;
         const fromIdx = list ? list.indexOf(currentId) : -1;
@@ -657,6 +674,7 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
       windowWidth,
       setGoClassHandler,
       onSwipe,
+      resetAutoSlide,
     ]
   );
 
@@ -712,18 +730,28 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
    * Auto slide
    */
   useEffect(() => {
-    let clearAnimate: NodeJS.Timeout;
-    if (durationAnimation) {
-      clearAnimate = setInterval(() => {
-        clickNextHandler();
-      }, durationAnimation);
+    if (autoSlideTimerRef.current) {
+      clearInterval(autoSlideTimerRef.current);
+      autoSlideTimerRef.current = null;
     }
+
+    if (!durationAnimation || isTouchingRef.current) {
+      return;
+    }
+
+    autoSlideTimerRef.current = setInterval(() => {
+      if (!isHoveredRef.current && !isTouchingRef.current && !load) {
+        clickNextHandler();
+      }
+    }, durationAnimation);
+
     return () => {
-      if (clearAnimate) {
-        clearInterval(clearAnimate);
+      if (autoSlideTimerRef.current) {
+        clearInterval(autoSlideTimerRef.current);
+        autoSlideTimerRef.current = null;
       }
     };
-  }, [durationAnimation, clickNextHandler]);
+  }, [durationAnimation, clickNextHandler, autoSlideResetKey, load]);
 
   /**
    * Set start cards
@@ -857,7 +885,18 @@ export default function ReactSwiper(props: SwiperProps): React.ReactElement {
   }, [prev, next, setPreValues]);
 
   return (
-    <div className={s.container} ref={containerRef}>
+    <div
+      className={s.container}
+      onMouseEnter={() => {
+        isHoveredRef.current = true;
+        resetAutoSlide();
+      }}
+      onMouseLeave={() => {
+        isHoveredRef.current = false;
+        resetAutoSlide();
+      }}
+      ref={containerRef}
+    >
       {/** absolute position cards */}
       {swipes.map((item) => (
         <Fragment key={item.id}>

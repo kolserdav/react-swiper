@@ -1,6 +1,6 @@
 {
   "name": "@kolserdav/swiper",
-  "version": "4.6.1",
+  "version": "4.6.2",
   "description": "Simple and powerfull react swiper component",
   "author": "kolserdav",
   "license": "MIT",
@@ -37,8 +37,7 @@
     "react-dom": "^19"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "^3",
-    "@types/node": "^22.10.2",
+    "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/webpack": "^5",
@@ -53,8 +52,8 @@
     "source-map-loader": "^5.0.0",
     "ts-loader": "^9.6.2",
     "typescript": "^5",
-    "webpack": "^5.111.1",
-    "webpack-cli": "^7.2.3"
+    "webpack": "^5",
+    "webpack-cli": "^7"
   },
   "fhead": {
     "root": ".",

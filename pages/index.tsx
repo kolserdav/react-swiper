@@ -85,6 +85,7 @@ function App() {
             active: current.id || 1,
             inactive: false,
           }}
+          durationAnimation={3000}
         />
       )}
       <div style={{ marginTop: '2rem', display: 'flex', gap: 8, alignItems: 'center' }}>
